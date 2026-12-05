@@ -109,6 +109,24 @@ def get_windows_spectrograms(limit=None):
         f.write("\n".join(map(str, log_dict["failed"])))
     logging.info(f"Processamento concluído: {log_dict}")
 
+def build_windows_table():
+    df_rows = []
+    for spec in SPECTROGRAMS_DIR.glob("*.npz"):
+        if ".tmp" in spec.name:
+            continue
+        rec_id = int(spec.stem)
+        with np.load(spec) as f:
+            starts = f["starts"]
+            is_background = f["is_background"]
+        for i in range(len(starts)):
+            df_rows.append([rec_id, i, starts[i], is_background[i]])
+    df = pd.DataFrame(df_rows, columns=["recording_id", "window_idx", "start_s", "is_background"])
+    con = sqlite3.connect(GOLD_DB)
+    df.to_sql("windows", con, if_exists="replace", index=False)
+    con.close()
+    logging.info(f"Tabela windows criada em gold.db: Total: {len(df)}, bg: {df["is_background"].sum()}")
+
 if __name__ == "__main__":
     SPECTROGRAMS_DIR.mkdir(parents=True, exist_ok=True)
     get_windows_spectrograms()
+    build_windows_table()
