@@ -51,7 +51,7 @@ def build_dataset():
         y = np.concatenate(y)
         X = X[..., np.newaxis]
         logging.info(f"split: {split_part}, X: {X.shape}, y: {y.shape}")
-        np.savez(MODEL_INPUTS_DIR / f"{split_part}.npz", X=X, y=y, classes=list(map_.keys()))
+        np.savez_compressed(MODEL_INPUTS_DIR / f"{split_part}.npz", X=X, y=y, classes=list(map_.keys()))
 
 if __name__ == "__main__":
     build_dataset()
