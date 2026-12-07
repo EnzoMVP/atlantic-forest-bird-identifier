@@ -4,59 +4,38 @@ from pathlib import Path
 import librosa
 import numpy as np
 import logging
+from src.features.spectrogram import compute_windows
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
 )
 
+MAX_WIN = 20
+
 ROOT = Path(__file__).resolve().parents[2]
 AUDIO_DIR = ROOT / "data" / "bronze" / "audio"
 GOLD_DB = ROOT / "data" / "gold" / "gold.db"
 SPECTROGRAMS_DIR = ROOT / "data" / "gold" / "spectrograms"
 
-SR = 22050
-N_FFT = 2048
-HOP = 512
-N_MELS = 128
-FMIN = 500
-FMAX = 11000
-WIN = 130
-STEP = 65
-MAX_WIN = 20
+def select_windows(windows, start_seconds):
+    energy = windows.mean(axis=(1, 2))
+    order = np.argsort(energy)
+    idx = list(order[-MAX_WIN:])
+    is_background = [False] * len(idx)
+    if len(windows) > MAX_WIN:
+        idx.append(order[0])
+        is_background.append(True)
+    final_windows = windows[idx].astype(np.float16)
+    final_starts = [start_seconds[i] for i in idx]
+    return final_windows, final_starts, is_background
+
 
 def get_audio_windows(audio_path):
-    y, sr = librosa.load(audio_path, sr=SR, mono=True)
-    S = librosa.feature.melspectrogram(y=y, sr=SR, n_fft=N_FFT, hop_length=HOP,
-                                        n_mels=N_MELS, fmin=FMIN, fmax=FMAX)
-    S_db = librosa.power_to_db(S, ref=np.max)
-    fundo_med = np.median(S_db, axis=1, keepdims=True)
-    limpo_med = np.maximum(S_db - fundo_med, 0)
-    rows, columns = S_db.shape
-    windows = []
-    start_seconds = []
-    for start in range(0, columns-WIN+1, STEP):
-        windows.append(limpo_med[:, start:start+WIN])
-        start_seconds.append(start * HOP / SR)
-    if not windows:
+    result = compute_windows(audio_path)
+    if result is None:
         return None
-    energy = np.array([w.mean() for w in windows])
-    ordered_energy = np.argsort(energy)
-    selected_windows = ordered_energy[-MAX_WIN:]
-    if len(windows) > MAX_WIN:
-        other_window = ordered_energy[0]
-    else:
-        other_window = None
-    if other_window is None:
-        final_windows = np.stack([windows[i] for i in selected_windows]).astype(np.float16)
-        final_starts = [start_seconds[i] for i in selected_windows]
-        is_background = [False for n in range(len(selected_windows))]
-        return final_windows, final_starts, is_background
-    temp = [windows[i] for i in selected_windows] + [windows[other_window]]
-    final_windows = np.stack(temp).astype(np.float16)
-    final_starts = [start_seconds[i] for i in selected_windows] + [start_seconds[other_window]]
-    is_background = [False for n in range(len(selected_windows))] + [True]
-    return final_windows, final_starts, is_background
+    return select_windows(*result)
 
 def get_rec(rec_id):
     mp3 = AUDIO_DIR / f"{rec_id}.mp3"
