@@ -4,6 +4,7 @@ import pandas as pd
 import yaml
 from pathlib import Path
 import logging
+import json
 
 logging.basicConfig(
     level=logging.INFO,
@@ -15,6 +16,18 @@ GOLD_DB = ROOT / "data" / "gold" / "gold.db"
 SPECTROGRAM_DIR = ROOT / "data" / "gold" / "spectrograms"
 SPECIES_YAML = ROOT / "configs" / "species.yaml"
 MODEL_INPUTS_DIR = ROOT / "data" / "gold" / "model_inputs"
+
+def save_classes():
+    with open(SPECIES_YAML, encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    classes = [
+        {"scientific_name": s["scientific_name"], "common_name": s["common_name"]}
+        for s in config["species"]
+    ]
+    classes.append({"scientific_name": "background", "common_name": "fundo"})
+    with open(MODEL_INPUTS_DIR / "classes.json", "w", encoding="utf-8") as f:
+        json.dump(classes, f, ensure_ascii=False, indent=2)
+    logging.info(f"classes.json salvo com {len(classes)} classes")
 
 def build_dataset():
     MODEL_INPUTS_DIR.mkdir(exist_ok=True, parents=True)
@@ -55,3 +68,4 @@ def build_dataset():
 
 if __name__ == "__main__":
     build_dataset()
+    save_classes()
